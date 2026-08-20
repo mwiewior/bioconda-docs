@@ -69,12 +69,13 @@
       </div>
     </div>
     <div class="form-group">
-      <div class="col-sm-offset-2 col-sm-10">
-        <div class="checkbox">
-          <label>
-            <input type="checkbox" id="c" name="c"> Include <code>-c bioconda</code>
-          </label>
-        </div>
+      <label for="c" class="col-sm-2 control-label">Channels</label>
+      <div class="col-sm-10">
+        <select class="form-control" id="c" name="c">
+          <option value="-c conda-forge -c bioconda" selected>-c conda-forge -c bioconda</option>
+          <option value="-c bioconda">-c bioconda</option>
+          <option value="">(none)</option>
+        </select>
       </div>
     </div>
   </form>
@@ -144,29 +145,72 @@
     })();
 
 
-    var oldSettingStr = "";
+    // Grow the badge canvas when the command line is wider than the artwork,
+    // so long package names / extra channel flags are not clipped off the
+    // right-hand edge of the .svg and .png downloads.
+    function fitBadges(){
+      $('.badges svg').each(function(){
+        var svg = this;
+        var text = svg.querySelector('text');
+        if(!text){ return; }
+
+        // remember the pristine canvas the first time we touch this badge
+        if(svg.getAttribute('data-base-width') === null){
+          var box = svg.viewBox.baseVal;
+          var hasViewBox = box && box.width;
+          svg.setAttribute('data-base-x', hasViewBox ? box.x : 0);
+          svg.setAttribute('data-base-y', hasViewBox ? box.y : 0);
+          svg.setAttribute('data-base-width', hasViewBox ? box.width : svg.width.baseVal.value);
+          svg.setAttribute('data-base-height', hasViewBox ? box.height : svg.height.baseVal.value);
+        }
+        var baseX = parseFloat(svg.getAttribute('data-base-x'));
+        var baseY = parseFloat(svg.getAttribute('data-base-y'));
+        var baseWidth = parseFloat(svg.getAttribute('data-base-width'));
+        var baseHeight = parseFloat(svg.getAttribute('data-base-height'));
+
+        var bbox = text.getBBox();
+        // one character of breathing room after the command
+        var width = Math.max(baseWidth, bbox.x + bbox.width - baseX + (bbox.height * 0.5));
+
+        svg.setAttribute('viewBox', baseX+' '+baseY+' '+width+' '+baseHeight);
+        svg.setAttribute('width', width);
+        svg.setAttribute('height', baseHeight);
+      });
+    }
+
+    var oldSettingStr = null;
     function updateText(){
       // create a string containing all fields the user can modify
-      var ch = $('#c').is(':checked') ? '-c bioconda' : '';
+      var ch = $('#c').val();
       var settingStr = $('#p').val() + ch + $('#n').val() + $('#col').val();
 
       // only update the svg if the text has actually changed
       if(settingStr != oldSettingStr){
         console.log("updating text...");
         $('.badges svg .prompt').html($('#p').val());
-        $('.badges svg .c-bioconda').text(($('#c').is(':checked') ? '-c bioconda' : ''));
+        $('.badges svg .c-bioconda').text(ch);
         $('.badges svg .package-name').text(' '+$('#n').val());
-        $('img.svg').text(($('#c').is(':checked') ? '-c bioconda' : ''));
-        
-        if($('#col').val() == 'bw'){
-          $('path').each(function(){
-            $(this).attr("old-style", $(this).attr("style")).attr("style","fill:black");
-          });
-        } else {
-          $('path').each(function(){
-            $(this).attr("style", $(this).attr("old-style")).attr("old-style","");
-          });
-        }
+
+        var blackAndWhite = $('#col').val() == 'bw';
+        $('.badges svg path').each(function(){
+          var path = $(this);
+          if(blackAndWhite){
+            if(path.attr("old-style") === undefined){
+              path.attr("old-style", path.attr("style") || "");
+            }
+            path.attr("style", "fill:black");
+          } else if(path.attr("old-style") !== undefined){
+            // restore the colour the badge shipped with
+            if(path.attr("old-style") === ""){
+              path.removeAttr("style");
+            } else {
+              path.attr("style", path.attr("old-style"));
+            }
+            path.removeAttr("old-style");
+          }
+        });
+
+        fitBadges();
 
         oldSettingStr = settingStr;
         delay(function(){  
@@ -196,6 +240,10 @@
       $(".badge-wrapper").each(function(index, elem){
         $(elem).load($(elem).attr("data-src"), function(){
           console.log("svg loaded");
+          // the badges arrive one by one; re-apply the form to every one of
+          // them so a freshly loaded badge picks up the current settings
+          oldSettingStr = null;
+          updateText();
         });
       });
 
